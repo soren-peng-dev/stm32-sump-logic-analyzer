@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>N14 逻辑分析仪 · 上位机</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --line:#242c37; --line2:#303a47;
+    --text:#d7dde5; --dim:#7d8899; --ok:#3fb950; --warn:#d29922; --err:#f85149;
+    --blue:#58a6ff; --mono:'Cascadia Mono','Consolas','Courier New',monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font:14px/1.5 'Segoe UI','Microsoft YaHei',system-ui,sans-serif;
+       display:flex;flex-direction:column}
+
+  header{display:flex;align-items:center;gap:14px;padding:12px 18px;
+         background:var(--panel);border-bottom:1px solid var(--line);flex:none}
+  header h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.5px}
+  header h1 span{color:var(--dim);font-weight:400;font-size:12px;margin-left:8px}
+  .spacer{flex:1}
+
+  button{background:#21262d;color:var(--text);border:1px solid var(--line2);
+         border-radius:6px;padding:7px 16px;font-size:13px;cursor:pointer;
+         transition:.15s;font-family:inherit}
+  button:hover:not(:disabled){background:#2d333b;border-color:#444d5a}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  button.primary{background:#1f6feb;border-color:#1f6feb}
+  button.primary:hover:not(:disabled){background:#2b7ef0}
+  button.danger{color:var(--err);border-color:#5a2a2a}
+  select{background:#21262d;color:var(--text);border:1px solid var(--line2);
+         border-radius:6px;padding:7px 10px;font-size:13px;cursor:pointer;
+         font-family:inherit;outline:none}
+  select:disabled{opacity:.4;cursor:not-allowed}
+
+  .status{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--dim)}
+  .dot{width:8px;height:8px;border-radius:50%;background:#484f58;flex:none}
+  .dot.ok{background:var(--ok);box-shadow:0 0 8px rgba(63,185,80,.6)}
+  .dot.warn{background:var(--warn);box-shadow:0 0 8px rgba(210,153,34,.6)}
+  .dot.err{background:var(--err);box-shadow:0 0 8px rgba(248,81,73,.6)}
+
+  main{flex:1;display:grid;grid-template-columns:320px 1fr;gap:0;min-height:0}
+
+  aside{border-right:1px solid var(--line);background:var(--panel);
+        padding:18px;overflow-y:auto;display:flex;flex-direction:column;gap:18px}
+  .block-title{font-size:11px;letter-spacing:1.2px;color:var(--dim);
+               text-transform:uppercase;margin-bottom:10px;font-weight:600}
+
+  .kv{display:flex;justify-content:space-between;padding:9px 0;
+      border-bottom:1px solid var(--line);font-size:13px}
+  .kv:last-child{border-bottom:none}
+  .kv .k{color:var(--dim)}
+  .kv .v{font-family:var(--mono);color:var(--text);font-weight:500}
+  .kv .v.hl{color:var(--blue)}
+
+  .hint{font-size:12px;color:var(--dim);line-height:1.7;
+        background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+  .hint b{color:var(--text);font-weight:600}
+  .hint code{font-family:var(--mono);color:var(--blue);font-size:11.5px}
+
+  section.right{display:flex;flex-direction:column;min-width:0;min-height:0}
+
+  .log-head{display:flex;align-items:center;gap:10px;padding:10px 16px;
+            border-bottom:1px solid var(--line);flex:none}
+  .log-head .t{font-size:12px;color:var(--dim);letter-spacing:.5px}
+  .log-wrap{flex:1;overflow-y:auto;padding:8px 0;min-height:0}
+  #log{font-family:var(--mono);font-size:12.5px;line-height:1.9}
+  .row{display:flex;gap:10px;padding:1px 16px;white-space:pre-wrap;word-break:break-all}
+  .row:hover{background:#161b22}
+  .row .ts{color:#4b5563;flex:none;width:96px;white-space:nowrap}
+  .row .tag{flex:none;width:38px;font-weight:600}
+  .row.tx .tag{color:var(--blue)}
+  .row.rx .tag{color:var(--ok)}
+  .row.sys .tag{color:var(--dim)}
+  .row.sys .msg{color:var(--dim);font-family:'Segoe UI','Microsoft YaHei',sans-serif;font-size:13px}
+  .row.ok .msg{color:var(--ok);font-family:'Segoe UI','Microsoft YaHei',sans-serif;font-size:13px}
+  .row.err .msg{color:var(--err);font-family:'Segoe UI','Microsoft YaHei',sans-serif;font-size:13px}
+  .row .msg{flex:1;min-width:0}
+
+  .wave-area{flex:none;height:230px;border-top:1px solid var(--line);
+             position:relative;background:#0a0d12}
+  #wave{width:100%;height:100%;display:block}
+  .wave-empty{position:absolute;inset:0;display:flex;align-items:center;
+              justify-content:center;color:#3d4652;font-size:13px;flex-direction:column;gap:6px}
+  .wave-empty small{font-size:11.5px;color:#333c47}
+
+  .banner{margin:0;padding:10px 16px;background:#3d1a1a;color:#ffb3b3;
+          border-bottom:1px solid #5a2a2a;font-size:13px;display:none}
+  .banner.show{display:block}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>N14 逻辑分析仪<span>上位机 · SUMP</span></h1>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusText">未连接</span></div>
+  <div class="spacer"></div>
+  <select id="rateSel" disabled title="采样率（改完自动下发 0x80 命令）">
+    <option value="1000000">1 MHz</option>
+    <option value="500000">500 kHz</option>
+    <option value="200000">200 kHz</option>
+    <option value="100000" selected>100 kHz</option>
+    <option value="50000">50 kHz</option>
+    <option value="10000">10 kHz</option>
+    <option value="5000">5 kHz</option>
+    <option value="2000">2 kHz</option>
+  </select>
+  <button id="btnCapture" class="primary" disabled>采集一次</button>
+  <button id="btnConnect" class="primary">连接设备</button>
+  <button id="btnDisconnect" class="danger" disabled>断开</button>
+  <button id="btnClear">清空日志</button>
+</header>
+
+<div class="banner" id="banner"></div>
+
+<main>
+  <aside>
+    <div>
+      <div class="block-title">设备信息</div>
+      <div class="kv"><span class="k">设备名</span><span class="v hl" id="devName">—</span></div>
+      <div class="kv"><span class="k">通道数</span><span class="v" id="devCh">—</span></div>
+      <div class="kv"><span class="k">采样内存</span><span class="v" id="devMem">—</span></div>
+      <div class="kv"><span class="k">最高采样率</span><span class="v" id="devRate">—</span></div>
+      <div class="kv"><span class="k">协议版本</span><span class="v" id="devVer">—</span></div>
+    </div>
+
+    <div>
+      <div class="block-title">握手流程</div>
+      <div class="hint">
+        <b>①</b> 连接串口 → 发 <code>02</code><br>
+        <b>②</b> 板子回 <code>1ALS</code>（4 字节）<br>
+        <b>③</b> 发 <code>04</code> 问能力<br>
+        <b>④</b> 板子回 24 字节能力表<br>
+        <b>⑤</b> 解析出名字与通道数
+      </div>
+    </div>
+
+    <div>
+      <div class="block-title">使用要求</div>
+      <div class="hint">
+        必须用 <b>Edge</b> 或 <b>Chrome</b> 打开<br>
+        地址必须是 <code>127.0.0.1</code> 或 <code>https</code><br>
+        点“连接设备”后，在弹窗里选 <code>COM</code> 口
+      </div>
+    </div>
+  </aside>
+
+  <section class="right">
+    <div class="log-head">
+      <span class="t">通信日志</span>
+      <span class="t" id="stat" style="margin-left:auto"></span>
+    </div>
+    <div class="log-wrap"><div id="log"></div></div>
+
+    <div class="wave-area">
+      <canvas id="wave"></canvas>
+      <div class="wave-empty" id="waveEmpty">
+        <div>波形区</div>
+        <small>点“采集一次”，板子会把 1024 个采样点的原始电平发回来</small>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+
+/* ========== SUMP 命令码（与板子固件一致） ========== */
+const CMD_RESET = 0x00;
+const CMD_RUN   = 0x01;
+const CMD_ID    = 0x02;
+const CMD_META  = 0x04;
+const CMD_DIVIDER = 0x80;   /* 设采样率，后面跟 4 字节小端分频值 */
+
+/* TIM1 的计数时钟：F411 APB2 = 96 MHz，且 TIM1 分频 PSC = 0 */
+const BASE_CLK = 96000000;
+let curRate = 100000;       /* 当前采样率，画时间轴用 */
+
+const $ = id => document.getElementById(id);
+const logEl = $("log");
+const dot = $("dot");
+const statusText = $("statusText");
+
+let port = null;
+let reader = null;
+let writer = null;
+let rxBuf = [];
+let rxTimer = null;
+let pending = null;      // "id" | "meta" | null
+let wantBytes = 0;       // >0 表示正在按字节数收采样数据（这不走 90ms 拆帧那套）
+let dataBuf = [];        // 采样数据累积缓冲
+let lastSampleRate = 0;   // 当前采样率（Hz），由 CMD_DIVIDER 换算后记录
+let txCount = 0, rxCount = 0;
+
+/* ---------- 界面小工具 ---------- */
+function setStatus(text, kind) {
+  statusText.textContent = text;
+  dot.className = "dot" + (kind ? " " + kind : "");
+}
+
+function stamp() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, "0");
+  return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()) + "." +
+         String(d.getMilliseconds()).padStart(3, "0");
+}
+
+function hexOf(bytes) {
+  return Array.from(bytes).map(b => b.toString(16).padStart(2, "0").toUpperCase()).join(" ");
+}
+
+function addRow(tag, msg, cls) {
+  const row = document.createElement("div");
+  row.className = "row " + cls;
+  row.innerHTML = '<span class="ts">' + stamp() + '</span>' +
+                  '<span class="tag">' + tag + '</span>' +
+                  '<span class="msg"></span>';
+  row.querySelector(".msg").textContent = msg;
+  logEl.appendChild(row);
+  logEl.parentElement.scrollTop = logEl.parentElement.scrollHeight;
+  updateStat();
+}
+
+function updateStat() {
+  $("stat").textContent = "发送 " + txCount + " 字节 · 接收 " + rxCount + " 字节";
+}
+
+function sysLog(msg, cls) { addRow("--", msg, cls || "sys"); }
+
+/* ---------- 串口通信 ---------- */
+async function connect() {
+  if (!("serial" in navigator)) {
+    showBanner("这个浏览器不支持 Web Serial。请用 Edge 或 Chrome，并且地址必须是 127.0.0.1 或 https。");
+    return;
+  }
+  hideBanner();
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    writer = port.writable.getWriter();
+    reader = port.readable.getReader();
+
+    $("btnConnect").disabled = true;
+    $("btnDisconnect").disabled = false;
+    setStatus("已连接，正在握手…", "warn");
+    sysLog("串口已打开，开始握手");
+
+    readLoop();
+    await send([CMD_ID], "id");
+  } catch (e) {
+    setStatus("连接失败", "err");
+    sysLog("连接失败：" + e.message, "err");
+    cleanup();
+  }
+}
+
+async function disconnect() {
+  try { if (reader) await reader.cancel(); } catch (e) {}
+  try { if (writer) writer.releaseLock(); } catch (e) {}
+  try { if (port) await port.close(); } catch (e) {}
+  cleanup();
+  setStatus("未连接");
+  sysLog("已断开");
+}
+
+function cleanup() {
+  reader = null; writer = null; port = null; pending = null;
+  rxBuf = []; if (rxTimer) clearTimeout(rxTimer);
+  wantBytes = 0; dataBuf = [];
+  $("btnConnect").disabled = false;
+  $("btnDisconnect").disabled = true;
+  $("btnCapture").disabled = true;
+  $("rateSel").disabled = true;
+}
+
+async function send(bytes, expect) {
+  if (!writer) return;
+  pending = expect || null;
+  try {
+    await writer.write(new Uint8Array(bytes));
+    txCount += bytes.length;
+    addRow("TX", hexOf(bytes), "tx");
+  } catch (e) {
+    sysLog("发送失败：" + e.message, "err");
+  }
+}
+
+async function readLoop() {
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value && value.length) {
+        rxCount += value.length;
+        if (wantBytes > 0) {                 // 采样数据：按“字节数”收，不能用 90ms 拆帧
+          for (const b of value) dataBuf.push(b);
+          if (dataBuf.length >= wantBytes) {
+            const block = dataBuf.slice(0, wantBytes);
+            dataBuf = [];
+            wantBytes = 0;
+            onDataBlock(block);
+          }
+        } else {
+          for (const b of value) rxBuf.push(b);
+          addRow("RX", hexOf(value), "rx");
+          if (rxTimer) clearTimeout(rxTimer);
+          rxTimer = setTimeout(onFrameEnd, 90);   // 90ms 无新字节 → 认为这一帧完了
+        }
+      }
+    }
+  } catch (e) {
+    if (port) sysLog("读取中断：" + e.message, "err");
+  }
+}
+
+function onFrameEnd() {
+  const buf = rxBuf;
+  rxBuf = [];
+
+  if (pending === "id") {
+    pending = null;
+    const s = String.fromCharCode.apply(null, buf);
+    if (s === "1ALS") {
+      sysLog("身份确认：1ALS  →  这是 SUMP 兼容设备", "ok");
+      setStatus("身份已确认，读取能力表…", "warn");
+      send([CMD_META], "meta");
+    } else {
+      sysLog("身份不符，收到的是「" + s + "」", "err");
+      setStatus("设备不响应 SUMP", "err");
+    }
+    return;
+  }
+
+  if (pending === "meta") {
+    pending = null;
+    parseMeta(buf);
+    return;
+  }
+
+  sysLog("收到未预期的 " + buf.length + " 字节");
+}
+
+/* ---------- 解析能力表（1 字节 tag + 数据，与固件一致） ---------- */
+function parseMeta(buf) {
+  let i = 0;
+  const info = {};
+
+  while (i < buf.length) {
+    const tag = buf[i++];
+    if (tag === 0x00) break;                 // 结束符
+    const type = (tag >> 5) & 0x07;          // 高 3 位 = 数据类型
+
+    if (type === 0) {                        // 字符串，以 0x00 结尾
+      let s = "";
+      while (i < buf.length && buf[i] !== 0x00) s += String.fromCharCode(buf[i++]);
+      i++;                                   // 跳过结尾的 0x00
+      if (tag === 0x01) info.name = s;
+    } else if (type === 1) {                 // 4 字节，大端
+      if (i + 3 >= buf.length) break;
+      const v = ((buf[i] << 24) | (buf[i+1] << 16) | (buf[i+2] << 8) | buf[i+3]) >>> 0;
+      i += 4;
+      if (tag === 0x21) info.memory = v;
+      else if (tag === 0x23) info.maxRate = v;
+    } else if (type === 2) {                 // 1 字节
+      if (i >= buf.length) break;
+      const v = buf[i++];
+      if (tag === 0x40) info.channels = v;
+      else if (tag === 0x41) info.version = v;
+    } else {
+      break;                                 // 不认识的类型，停止
+    }
+  }
+
+  $("devName").textContent = info.name || "—";
+  $("devCh").textContent   = info.channels != null ? info.channels + " 路" : "—";
+  $("devMem").textContent  = info.memory   != null ? info.memory + " 点" : "—";
+  $("devRate").textContent = info.maxRate  != null ? fmtRate(info.maxRate) : "—";
+  $("devVer").textContent  = info.version  != null ? "v" + info.version : "—";
+
+  if (info.name) {
+    sysLog("设备识别成功：" + info.name + " · " + info.channels + " 通道 · 最高 " + fmtRate(info.maxRate), "ok");
+    setStatus("就绪（" + info.name + "）", "ok");
+    $("btnCapture").disabled = false;
+    $("rateSel").disabled = false;
+    setRate(parseInt($("rateSel").value, 10));   /* 连接后先把当前采样率下发一次 */
+  } else {
+    sysLog("能力表解析失败，可能是格式不匹配", "err");
+    setStatus("能力表格式异常", "err");
+  }
+}
+
+function fmtRate(hz) {
+  if (!hz) return "—";
+  if (hz >= 1e6) return (hz / 1e6).toFixed(hz % 1e6 ? 2 : 0) + " MHz";
+  if (hz >= 1e3) return (hz / 1e3).toFixed(0) + " kHz";
+  return hz + " Hz";
+}
+
+/* 时间格式：秒 → "10.24 ms" */
+function fmtTime(sec) {
+  if (sec >= 1)    return sec.toFixed(3) + " s";
+  if (sec >= 1e-3) return (sec * 1e3).toFixed(3) + " ms";
+  return (sec * 1e6).toFixed(1) + " µs";
+}
+
+/* ---------- 下发采样率：0x80 + 4 字节小端分频值 ---------- */
+async function setRate(rate) {
+  if (!writer) return;
+  const div = Math.round(BASE_CLK / rate) - 1;   // D = 96MHz/目标 - 1
+  curRate = Math.round(BASE_CLK / (div + 1));    // 取整后实际能跑到多少
+  await send([CMD_DIVIDER,
+              div & 0xFF, (div >>> 8) & 0xFF, (div >>> 16) & 0xFF, (div >>> 24) & 0xFF]);
+  sysLog("采样率 " + fmtRate(curRate) + " · 分频 D = " + div
+         + " · 1024 点窗口 = " + fmtTime(1024 / curRate), "ok");
+
+  /* 旧波形是上一档采样率采的，时间轴已不对应，清掉等下次采集 */
+  $("waveEmpty").style.display = "flex";
+  window.dispatchEvent(new Event("resize"));
+}
+
+function showBanner(text) { const b = $("banner"); b.textContent = text; b.classList.add("show"); }
+function hideBanner() { $("banner").classList.remove("show"); }
+
+/* ---------- 采集：发 0x01，等 1024 字节原始点 ---------- */
+async function captureOnce() {
+  if (!writer) { sysLog("还没连接设备", "err"); return; }
+  if (wantBytes > 0) { sysLog("上一批还没收完，稍等", "err"); return; }
+
+  const expect = parseInt($("devMem").textContent, 10) || 1024;
+  wantBytes = expect;
+  dataBuf = [];
+  setStatus("采集中…", "warn");
+  await send([CMD_RUN]);
+}
+
+/* 一帧采样数据到齐：统计 + 出图 */
+function onDataBlock(buf) {
+  addRow("RX", buf.length + " 字节：前 16 个 = " + hexOf(buf.slice(0, 16)) + " …", "rx");
+  sysLog("收到采样数据 " + buf.length + " 字节（= " + buf.length + " 个采样点）", "ok");
+
+  const ones = new Array(8).fill(0);
+  for (let i = 0; i < buf.length; i++) {
+    for (let ch = 0; ch < 8; ch++) if (buf[i] & (1 << ch)) ones[ch]++;
+  }
+  sysLog("CH0..CH7 高电平点数： " + ones.join(" / "));
+
+  drawWave(buf);
+  setStatus("就绪（已采集 " + buf.length + " 点）", "ok");
+}
+
+/* ---------- 波形绘制：8 路各占一条泳道 ---------- */
+const LANE_COLORS = ["#58a6ff", "#3fb950", "#d29922", "#f778ba",
+                     "#a371f7", "#39c5cf", "#ff7b72", "#8b949e"];
+
+function drawWave(buf) {
+  const cv = $("wave");
+  const dpr = window.devicePixelRatio || 1;
+  const rect = cv.getBoundingClientRect();
+  const w = rect.width, h = rect.height;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const LEFT = 46, RIGHT = 12, TOP = 6, BOTTOM = 6;
+  const plotW = w - LEFT - RIGHT;
+  const laneH = (h - TOP - BOTTOM) / 8;
+  ctx.font = "11px Consolas, monospace";
+  ctx.textBaseline = "middle";
+
+  for (let ch = 0; ch < 8; ch++) {
+    const yHi = TOP + ch * laneH + 3;
+    const yLo = TOP + (ch + 1) * laneH - 3;
+
+    /* 泳道底线 */
+    ctx.strokeStyle = "#1b222c";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(LEFT, yLo + .5); ctx.lineTo(LEFT + plotW, yLo + .5); ctx.stroke();
+
+    /* 通道名 */
+    ctx.fillStyle = "#6e7681";
+    ctx.fillText("CH" + ch, 8, (yHi + yLo) / 2);
+
+    /* 数字波形：横轴 1 像素 → N 个采样点 */
+    ctx.strokeStyle = LANE_COLORS[ch];
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    let prevY = null;
+    for (let x = 0; x <= plotW; x++) {
+      const idx = Math.min(buf.length - 1, Math.floor(x / plotW * buf.length));
+      const y = ((buf[idx] >> ch) & 1) ? yHi : yLo;
+      if (prevY === null) {
+        ctx.moveTo(LEFT + x, y);
+      } else if (prevY !== y) {          /* 跳变：在同一个 x 上画垂直线 */
+        ctx.lineTo(LEFT + x, prevY);
+        ctx.lineTo(LEFT + x, y);
+      } else {
+        ctx.lineTo(LEFT + x, y);
+      }
+      prevY = y;
+    }
+    ctx.stroke();
+  }
+
+  /* 横轴信息：点数 · 时间跨度 · 采样率 */
+  ctx.fillStyle = "#6e7681";
+  ctx.fillText(buf.length + " 点 · 跨度 " + fmtTime(buf.length / curRate)
+               + " · " + fmtRate(curRate), LEFT, h - 2);
+
+  $("waveEmpty").style.display = "none";
+}
+
+/* ---------- 事件绑定 ---------- */
+$("btnConnect").addEventListener("click", connect);
+$("btnDisconnect").addEventListener("click", disconnect);
+$("btnClear").addEventListener("click", () => { logEl.innerHTML = ""; txCount = 0; rxCount = 0; updateStat(); });
+$("btnCapture").addEventListener("click", captureOnce);
+$("rateSel").addEventListener("change", e => setRate(parseInt(e.target.value, 10)));
+
+if (!("serial" in navigator)) {
+  showBanner("当前页面不支持 Web Serial。请用 Edge/Chrome 打开 http://127.0.0.1:8765（不能用 file:// 直接双击）。");
+}
+
+/* ---------- 波形区：先画网格占位 ---------- */
+(function drawGrid() {
+  const cv = $("wave");
+  const dpr = window.devicePixelRatio || 1;
+  function resize() {
+    const r = cv.getBoundingClientRect();
+    cv.width = r.width * dpr;
+    cv.height = r.height * dpr;
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, r.width, r.height);
+    ctx.strokeStyle = "#1b222c";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < r.width; x += 60) {
+      ctx.beginPath(); ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, r.height); ctx.stroke();
+    }
+    for (let y = 0; y < r.height; y += 40) {
+      ctx.beginPath(); ctx.moveTo(0, y + .5); ctx.lineTo(r.width, y + .5); ctx.stroke();
+    }
+  }
+  window.addEventListener("resize", resize);
+  resize();
+})();
+</script>
+</body>
+</html>

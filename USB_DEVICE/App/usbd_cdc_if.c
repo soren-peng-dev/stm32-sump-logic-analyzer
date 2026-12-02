@@ -22,7 +22,7 @@
 #include "usbd_cdc_if.h"
 
 /* USER CODE BEGIN INCLUDE */
-
+#include <stdio.h> 
 /* USER CODE END INCLUDE */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -31,7 +31,12 @@
 
 /* USER CODE BEGIN PV */
 /* Private variables ---------------------------------------------------------*/
-
+static   uint8_t  sumpState = 0;
+static   uint8_t  sumpCmd   = 0;
+static   uint8_t  sumpCnt   = 0;
+static   uint8_t  sumpParam[4];
+volatile uint8_t  sumpRunReq= 0;
+volatile uint32_t sumpDiv   = 959;
 /* USER CODE END PV */
 
 /** @addtogroup STM32_USB_OTG_DEVICE_LIBRARY
@@ -128,7 +133,9 @@ static int8_t CDC_Receive_FS(uint8_t* pbuf, uint32_t *Len);
 static int8_t CDC_TransmitCplt_FS(uint8_t *pbuf, uint32_t *Len, uint8_t epnum);
 
 /* USER CODE BEGIN PRIVATE_FUNCTIONS_DECLARATION */
-
+static void SUMP_SendID(void);
+static void SUMP_SendMeta(void);
+static void SUMP_FeedByte(uint8_t b);
 /* USER CODE END PRIVATE_FUNCTIONS_DECLARATION */
 
 /**
@@ -261,12 +268,16 @@ static int8_t CDC_Control_FS(uint8_t cmd, uint8_t* pbuf, uint16_t length)
 static int8_t CDC_Receive_FS(uint8_t* Buf, uint32_t *Len)
 {
   /* USER CODE BEGIN 6 */
+  uint32_t k;
+  for (k = 0; k < *Len; k++)      /* 这一包可能不止 1 个字节 */
+  {
+    SUMP_FeedByte(Buf[k]);        /* 逐字节喂给状态机 */
+  }
+  /* USER CODE END 6 */
   USBD_CDC_SetRxBuffer(&hUsbDeviceFS, &Buf[0]);
   USBD_CDC_ReceivePacket(&hUsbDeviceFS);
   return (USBD_OK);
-  /* USER CODE END 6 */
 }
-
 /**
   * @brief  CDC_Transmit_FS
   *         Data to send over USB IN endpoint are sent over CDC interface
@@ -316,7 +327,62 @@ static int8_t CDC_TransmitCplt_FS(uint8_t *Buf, uint32_t *Len, uint8_t epnum)
 }
 
 /* USER CODE BEGIN PRIVATE_FUNCTIONS_IMPLEMENTATION */
+static void SUMP_SendID(void)
+{
+  CDC_Transmit_FS((uint8_t *)"1ALS", 4);
+}
 
+static void SUMP_SendMeta(void)
+{
+  static const uint8_t meta[] = {
+    0x01, 'N','1','4','_','U','S','B', 0x00,   /* 设备名，字符串，\0 结尾 */
+    0x21, 0x00, 0x00, 0x04, 0x00,              /* 采样内存 1024 字节 */
+    0x23, 0x00, 0x0F, 0x42, 0x40,              /* 最高采样率 1 MHz */
+    0x40, 0x08,                                /* 8 个通道 */
+    0x41, 0x02,                                /* 协议版本 2 */
+    0x00                                       /* 结束符 */
+  };
+  CDC_Transmit_FS((uint8_t *)meta, sizeof(meta));
+}
+
+static void SUMP_FeedByte(uint8_t b)
+{
+  if (sumpState == 0)
+  {
+    switch (b)
+    {
+      case 0x02: SUMP_SendID();   break;   /* 你写：问身份 → 回 4 字节 */
+      case 0x04: SUMP_SendMeta(); break;   /* 你写：问能力 → 回 24 字节 */
+      case 0x01: sumpRunReq = 1;  break;    /* 开始采集 */
+      case 0x00:                        	/* 复位 */
+      case 0x11:                            /* XON */
+      case 0x13: break;                     /* XOFF，这四个暂时不处理 */
+      default:
+        if (b >= 0x80)                      /* 0x80 以上都是"命令 + 4 参数" */
+        {
+          sumpState = 1;                    /* 转去收参数 */
+          sumpCmd   = b;
+          sumpCnt   = 0;
+        }
+        break;                              /* 其余字节直接丢弃 */
+    }
+  }
+  else
+  {
+    sumpParam[sumpCnt++] = b;               /* 收一个参数 */
+    if (sumpCnt >= 4)
+    {
+      sumpState = 0;                        /* 4 个收齐，回到等命令 */
+		if(sumpCmd == 0x80)
+		{
+			sumpDiv = (uint32_t)sumpParam [0]
+			|((uint32_t )sumpParam [1]<<8)
+			|((uint32_t )sumpParam [2]<<16)
+			|((uint32_t )sumpParam [3]<<24);
+		}
+    }
+  }
+}
 /* USER CODE END PRIVATE_FUNCTIONS_IMPLEMENTATION */
 
 /**

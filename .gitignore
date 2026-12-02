@@ -4,6 +4,10 @@ MDK-ARM/N14_USB/
 # ---- Keil 窗口布局（记录本机屏幕位置，换机器就变）----
 *.uvguix.*
 
+# ---- Keil 调试会话配置（断点/上次烧录器件/调试器序列号，本机专用）----
+# .uvprojx 是工程结构，必须留；.uvoptx 是本机调试状态，每次调试都变
+*.uvoptx
+
 # ---- Keil 调试会话缓存 ----
 MDK-ARM/DebugConfig/
 

@@ -29,6 +29,8 @@
 #include <stdio.h> 
 #include "usbd_cdc_if.h" 
 /* USER CODE END Includes */
+extern volatile uint8_t sumpRunReq;
+extern volatile uint32_t sumpDiv;
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
@@ -51,6 +53,7 @@
 #define   SAMPLE_LEN 1024
 uint32_t  sampleBuf[SAMPLE_LEN];
 char      lineBuf[80];
+uint8_t   txBuf[SAMPLE_LEN];
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -124,8 +127,33 @@ uint16_t   i;
 uint16_t ones[8] = {0};
 int      n;
 	HAL_GPIO_TogglePin(GPIOC , GPIO_PIN_13 );
-	HAL_Delay (500);
-	  
+	HAL_Delay (100);
+
+if (sumpDiv < 95)    { sumpDiv = 95; }      /* 下限：95 → 1 MHz */
+if (sumpDiv > 65535) { sumpDiv = 65535; }   /* 上限：ARR 只有 16 位 */
+if (sumpDiv != __HAL_TIM_GetAutoreload (&htim1 ))
+{
+	HAL_TIM_Base_Stop (&htim1 );
+	__HAL_TIM_SET_COUNTER (&htim1 ,0);
+	__HAL_TIM_SET_AUTORELOAD (&htim1 ,sumpDiv );
+	HAL_TIM_Base_Start (&htim1 );
+}
+
+	if(sumpRunReq )
+	{
+		sumpRunReq = 0;
+		HAL_TIM_Base_Stop (&htim1 );
+		for (i=0; i<SAMPLE_LEN;i++ )
+		{
+		txBuf[i] = (uint8_t )sampleBuf [i];
+		}
+		HAL_TIM_Base_Start (&htim1 );
+		for(i=0;i<SAMPLE_LEN ;i+=64)
+		{
+			while(CDC_Transmit_FS (&txBuf[i],64)!= USBD_OK ){}
+		}
+	}
+	   #if 0
 			 for (i = 0; i <SAMPLE_LEN ; i++)
 		  {
 			  	for(ch=0;ch<8;ch++)
@@ -147,7 +175,7 @@ int      n;
 		  n = sprintf(lineBuf, "NDTR: %u\r\n", (unsigned)__HAL_DMA_GET_COUNTER(htim1.hdma[TIM_DMA_ID_UPDATE]));
 		  CDC_Transmit_FS((uint8_t *)lineBuf, n);
 		  HAL_Delay(20);
-
+#endif
   }
   /* USER CODE END 3 */
 }
