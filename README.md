@@ -41,16 +41,9 @@
 
 ## 数据流
 
-```mermaid
-flowchart LR
-    A["被测信号<br/>PA0 ~ PA7"] --> B["GPIOA->IDR<br/>一次读 32 位"]
-    B -->|"TIM1 更新事件<br/>每 ARR+1 个时钟"| C["DMA2 Stream5<br/>Circular / 32 位"]
-    C --> D["环形缓冲<br/>1024 × 4 B"]
-    D -->|"停表 → 快照"| E["截取低 8 位<br/>1024 × 1 B"]
-    E --> F["拆成 16 包 × 64 B"]
-    F --> G["USB CDC<br/>PA11 / PA12"]
-    G --> H["浏览器上位机<br/>Web Serial + Canvas"]
-```
+![数据流](docs/images/dataflow.png)
+
+一次采集的完整路径。**上半段全部由硬件自动完成，CPU 不参与**；主循环只在「停表 → 拷贝 → 启表」这一处介入，因为 DMA 在 Circular 模式下会边采边覆盖，不先停表就拷不到同一时刻的一帧。
 
 ## 关键实现
 
