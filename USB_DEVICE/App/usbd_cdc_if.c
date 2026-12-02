@@ -344,7 +344,7 @@ static void SUMP_SendMeta(void)
     0x01, 'N','1','4','_','U','S','B', 0x00,  /* 设备名，以 NUL 结束 */
     0x21, (uint8_t)(SUMP_DEPTH >> 24), (uint8_t)(SUMP_DEPTH >> 16),
           (uint8_t)(SUMP_DEPTH >> 8),  (uint8_t)(SUMP_DEPTH),  /* 采样深度，大端 */
-    0x23, 0x00, 0x0F, 0x42, 0x40,               /* 最高采样率 1 MHz（大端） */
+    0x23, 0x00, 0x7A, 0x12, 0x00,               /* 最高采样率 8 MHz（大端） */
     0x40, 0x08,                                 /* 通道数 8 */
     0x41, 0x02,                                 /* 协议版本 2 */
     0x00                                        /* 结束符 */
