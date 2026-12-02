@@ -39,9 +39,9 @@ extern volatile uint32_t sumpDiv;      /* SUMP 分频值 D，等价于 TIM1 的 
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define SAMPLE_LEN     1024U   /* 每帧采样点数 */
-#define SUMP_ARR_MIN   95U     /* ARR 下限：96 MHz / 96 = 1 MHz */
-#define SUMP_ARR_MAX   65535U  /* ARR 上限：TIM1 的 ARR 只有 16 位 */
+#define SAMPLE_LEN     SUMP_DEPTH   /* 每帧采样点数，值在 usbd_cdc_if.h */
+#define SUMP_ARR_MIN   95U          /* ARR 下限：96 MHz / 96 = 1 MHz */
+#define SUMP_ARR_MAX   65535U       /* ARR 上限：TIM1 的 ARR 只有 16 位 */
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/

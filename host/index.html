@@ -412,8 +412,9 @@ async function setRate(rate) {
   curRate = Math.round(BASE_CLK / (div + 1));    // 取整后实际能跑到多少
   await send([CMD_DIVIDER,
               div & 0xFF, (div >>> 8) & 0xFF, (div >>> 16) & 0xFF, (div >>> 24) & 0xFF]);
+  const depth = parseInt($("devMem").textContent, 10) || 1024;   // 从能力表读到的深度
   sysLog("采样率 " + fmtRate(curRate) + " · 分频 D = " + div
-         + " · 1024 点窗口 = " + fmtTime(1024 / curRate), "ok");
+         + " · " + depth + " 点窗口 = " + fmtTime(depth / curRate), "ok");
 
   /* 旧波形是上一档采样率采的，时间轴已不对应，清掉等下次采集 */
   $("waveEmpty").style.display = "flex";
