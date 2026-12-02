@@ -30,13 +30,13 @@
 /* Private macro -------------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-/* Private variables ---------------------------------------------------------*/
-static   uint8_t  sumpState = 0;
-static   uint8_t  sumpCmd   = 0;
-static   uint8_t  sumpCnt   = 0;
-static   uint8_t  sumpParam[4];
-volatile uint8_t  sumpRunReq= 0;
-volatile uint32_t sumpDiv   = 959;
+static uint8_t  sumpState = 0;        /* 0 = 等命令，1 = 正在收 4 个参数 */
+static uint8_t  sumpCmd   = 0;        /* 记住长命令字（如 0x80 设采样率） */
+static uint8_t  sumpCnt   = 0;        /* 已收到几个参数 */
+static uint8_t  sumpParam[4];         /* 参数缓冲；0x80 时是 4 字节小端分频值 */
+
+volatile uint8_t  sumpRunReq = 0;     /* 中断里置 1，主循环清零并执行采集 */
+volatile uint32_t sumpDiv    = 959;   /* 默认分频 959 -> 96 MHz / 960 = 100 kHz */
 /* USER CODE END PV */
 
 /** @addtogroup STM32_USB_OTG_DEVICE_LIBRARY
@@ -327,59 +327,80 @@ static int8_t CDC_TransmitCplt_FS(uint8_t *Buf, uint32_t *Len, uint8_t epnum)
 }
 
 /* USER CODE BEGIN PRIVATE_FUNCTIONS_IMPLEMENTATION */
+/**
+  * @brief  回设备 ID。sigrok / PulseView 只比对前 4 字节是否为 "1ALS" 或 "1SLO"
+  */
 static void SUMP_SendID(void)
 {
   CDC_Transmit_FS((uint8_t *)"1ALS", 4);
 }
 
+/**
+  * @brief  回能力表：TLV 格式，共 24 字节，末尾必须以 0x00 结束
+  */
 static void SUMP_SendMeta(void)
 {
   static const uint8_t meta[] = {
-    0x01, 'N','1','4','_','U','S','B', 0x00,   /* 设备名，字符串，\0 结尾 */
-    0x21, 0x00, 0x00, 0x04, 0x00,              /* 采样内存 1024 字节 */
-    0x23, 0x00, 0x0F, 0x42, 0x40,              /* 最高采样率 1 MHz */
-    0x40, 0x08,                                /* 8 个通道 */
-    0x41, 0x02,                                /* 协议版本 2 */
-    0x00                                       /* 结束符 */
+    0x01, 'N','1','4','_','U','S','B', 0x00,  /* 设备名，以 NUL 结束 */
+    0x21, 0x00, 0x00, 0x04, 0x00,               /* 采样深度 1024 字节（大端） */
+    0x23, 0x00, 0x0F, 0x42, 0x40,               /* 最高采样率 1 MHz（大端） */
+    0x40, 0x08,                                 /* 通道数 8 */
+    0x41, 0x02,                                 /* 协议版本 2 */
+    0x00                                        /* 结束符 */
   };
   CDC_Transmit_FS((uint8_t *)meta, sizeof(meta));
 }
 
+/**
+  * @brief  每收到 1 个字节调用一次。两个状态：等命令 / 收 4 个参数
+  * @note   运行在 USB 中断上下文，只允许赋值，不允许发长数据（会阻塞中断）
+  */
 static void SUMP_FeedByte(uint8_t b)
 {
-  if (sumpState == 0)
+  if (sumpState == 0)                            /* 状态 0：等命令 */
   {
     switch (b)
     {
-      case 0x02: SUMP_SendID();   break;   /* 你写：问身份 → 回 4 字节 */
-      case 0x04: SUMP_SendMeta(); break;   /* 你写：问能力 → 回 24 字节 */
-      case 0x01: sumpRunReq = 1;  break;    /* 开始采集 */
-      case 0x00:                        	/* 复位 */
-      case 0x11:                            /* XON */
-      case 0x13: break;                     /* XOFF，这四个暂时不处理 */
+      case 0x00:                                 /* 复位 */
+      case 0x11:                                 /* 流控 */
+      case 0x13:                                 /* 流控 */
+        break;                                   /* 暂不处理 */
+
+      case 0x01:                                 /* 运行：只置标志，搬到主循环去发 */
+        sumpRunReq = 1;
+        break;
+
+      case 0x02:                                 /* 问身份 */
+        SUMP_SendID();
+        break;
+
+      case 0x04:                                 /* 问能力 */
+        SUMP_SendMeta();
+        break;
+
       default:
-        if (b >= 0x80)                      /* 0x80 以上都是"命令 + 4 参数" */
+        if (b >= 0x80)                           /* 0x80 及以上 = 命令 + 4 字节参数 */
         {
-          sumpState = 1;                    /* 转去收参数 */
+          sumpState = 1;
           sumpCmd   = b;
           sumpCnt   = 0;
         }
-        break;                              /* 其余字节直接丢弃 */
+        break;                                   /* 其余字节丢弃 */
     }
   }
-  else
+  else                                           /* 状态 1：收参数 */
   {
-    sumpParam[sumpCnt++] = b;               /* 收一个参数 */
+    sumpParam[sumpCnt++] = b;
     if (sumpCnt >= 4)
     {
-      sumpState = 0;                        /* 4 个收齐，回到等命令 */
-		if(sumpCmd == 0x80)
-		{
-			sumpDiv = (uint32_t)sumpParam [0]
-			|((uint32_t )sumpParam [1]<<8)
-			|((uint32_t )sumpParam [2]<<16)
-			|((uint32_t )sumpParam [3]<<24);
-		}
+      sumpState = 0;                             /* 收齐 4 个，回到等命令 */
+      if (sumpCmd == 0x80)                       /* 0x80 = 设置采样率，参数为小端分频值 */
+      {
+        sumpDiv = (uint32_t)sumpParam[0]
+                | ((uint32_t)sumpParam[1] << 8)
+                | ((uint32_t)sumpParam[2] << 16)
+                | ((uint32_t)sumpParam[3] << 24);
+      }
     }
   }
 }

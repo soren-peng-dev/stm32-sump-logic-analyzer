@@ -26,11 +26,11 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include <stdio.h> 
-#include "usbd_cdc_if.h" 
+#include "usbd_cdc_if.h"
+/* 上位机下发的两个参数，实际定义在 usbd_cdc_if.c（USB 中断里写，主循环里读）*/
+extern volatile uint8_t  sumpRunReq;   /* 1 = 收到 0x01，请求采集一帧 */
+extern volatile uint32_t sumpDiv;      /* SUMP 分频值 D，等价于 TIM1 的 ARR */
 /* USER CODE END Includes */
-extern volatile uint8_t sumpRunReq;
-extern volatile uint32_t sumpDiv;
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
@@ -39,7 +39,9 @@ extern volatile uint32_t sumpDiv;
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
+#define SAMPLE_LEN     1024U   /* 每帧采样点数 */
+#define SUMP_ARR_MIN   95U     /* ARR 下限：96 MHz / 96 = 1 MHz */
+#define SUMP_ARR_MAX   65535U  /* ARR 上限：TIM1 的 ARR 只有 16 位 */
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -50,10 +52,8 @@ extern volatile uint32_t sumpDiv;
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-#define   SAMPLE_LEN 1024
-uint32_t  sampleBuf[SAMPLE_LEN];
-char      lineBuf[80];
-uint8_t   txBuf[SAMPLE_LEN];
+static uint32_t sampleBuf[SAMPLE_LEN];  /* DMA 目标：每个点一个 32 位 IDR 快照 */
+static uint8_t  txBuf[SAMPLE_LEN];      /* 截出低 8 位后的待发数据 */
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -122,60 +122,38 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-uint8_t    ch;
-uint16_t   i;
-uint16_t ones[8] = {0};
-int      n;
-	HAL_GPIO_TogglePin(GPIOC , GPIO_PIN_13 );
-	HAL_Delay (100);
+    uint16_t i;
+    /* 心跳灯：主循环还活着 */
+    HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
+    HAL_Delay(100);
 
-if (sumpDiv < 95)    { sumpDiv = 95; }      /* 下限：95 → 1 MHz */
-if (sumpDiv > 65535) { sumpDiv = 65535; }   /* 上限：ARR 只有 16 位 */
-if (sumpDiv != __HAL_TIM_GetAutoreload (&htim1 ))
-{
-	HAL_TIM_Base_Stop (&htim1 );
-	__HAL_TIM_SET_COUNTER (&htim1 ,0);
-	__HAL_TIM_SET_AUTORELOAD (&htim1 ,sumpDiv );
-	HAL_TIM_Base_Start (&htim1 );
-}
+    /* ---- 1. 采样率变更：SUMP 下发的分频值 D 直接写进 TIM1 的 ARR ---- */
+    if (sumpDiv < SUMP_ARR_MIN) { sumpDiv = SUMP_ARR_MIN; }
+    if (sumpDiv > SUMP_ARR_MAX) { sumpDiv = SUMP_ARR_MAX; }
+    if (sumpDiv != __HAL_TIM_GetAutoreload(&htim1))
+    {
+        HAL_TIM_Base_Stop(&htim1);
+        __HAL_TIM_SET_COUNTER(&htim1, 0);
+        __HAL_TIM_SET_AUTORELOAD(&htim1, sumpDiv);
+        HAL_TIM_Base_Start(&htim1);
+    }
 
-	if(sumpRunReq )
-	{
-		sumpRunReq = 0;
-		HAL_TIM_Base_Stop (&htim1 );
-		for (i=0; i<SAMPLE_LEN;i++ )
-		{
-		txBuf[i] = (uint8_t )sampleBuf [i];
-		}
-		HAL_TIM_Base_Start (&htim1 );
-		for(i=0;i<SAMPLE_LEN ;i+=64)
-		{
-			while(CDC_Transmit_FS (&txBuf[i],64)!= USBD_OK ){}
-		}
-	}
-	   #if 0
-			 for (i = 0; i <SAMPLE_LEN ; i++)
-		  {
-			  	for(ch=0;ch<8;ch++)
-		  {
-			if(sampleBuf [i]&(1<<ch) )
-			{
-			ones[ch] ++;
-			}
-		  } 
-	  } 
-	   for (ch = 0; ch < 8; ch++)
-	  {
-		n =sprintf(lineBuf ,"CH%u: %u\r\n",(unsigned)ch,(unsigned )ones[ch] );
-		CDC_Transmit_FS ((uint8_t *)lineBuf ,n);
-		HAL_Delay (20);
-	  }
-		
-	  
-		  n = sprintf(lineBuf, "NDTR: %u\r\n", (unsigned)__HAL_DMA_GET_COUNTER(htim1.hdma[TIM_DMA_ID_UPDATE]));
-		  CDC_Transmit_FS((uint8_t *)lineBuf, n);
-		  HAL_Delay(20);
-#endif
+    /* ---- 2. 上位机发了 0x01：停表 -> 快照 -> 续表 -> 分 16 包发出 ---- */
+    if (sumpRunReq)
+    {
+        sumpRunReq = 0;
+        HAL_TIM_Base_Stop(&htim1);              /* 先停表，防止拷贝途中被 DMA 覆盖 */
+        for (i = 0; i < SAMPLE_LEN; i++)
+        {
+            txBuf[i] = (uint8_t)sampleBuf[i];   /* 只取低 8 位 = 8 个通道 */
+        }
+        HAL_TIM_Base_Start(&htim1);
+        for (i = 0; i < SAMPLE_LEN; i += 64)
+        {
+            while (CDC_Transmit_FS(&txBuf[i], 64) != USBD_OK) { }  /* 64 B = 一个全速包 */
+        }
+    }
+
   }
   /* USER CODE END 3 */
 }
