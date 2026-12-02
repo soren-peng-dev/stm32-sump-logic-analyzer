@@ -4,10 +4,9 @@
 
 做成它的直接原因：手头没有示波器，抓不了 SPI / I2C / UART 的时序。与其买一台，不如用一块闲置的开发板做一个。
 
-<!--
-设备管理器截图待补：把 docs/images/device-manager.png 放进仓库后，删掉本注释的起止标记即可显示。
-![设备管理器里的 USB 串行设备](docs/images/device-manager.png)
--->
+<img src="docs/images/usb-serial-device.png" width="440" alt="设备管理器中的 USB 串行设备（COM3），制造商为 Microsoft">
+
+> 制造商是 **Microsoft** 说明走的是系统自带的 USB CDC 驱动（`usbser.sys`），**不需要装 CH340 之类的转换芯片驱动**——这也是不用额外串口模块的原因。
 
 ## 特性
 
