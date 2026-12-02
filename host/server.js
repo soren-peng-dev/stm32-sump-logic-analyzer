@@ -25,7 +25,8 @@ const server = http.createServer((req, res) => {
   if (urlPath === "/") urlPath = "/index.html";
 
   const filePath = path.join(ROOT, urlPath);
-  if (!filePath.startsWith(ROOT)) {          // 防止 ../ 跳出目录
+  const rel = path.relative(ROOT, filePath);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) {   // 防止 ../ 跳出目录（含同前缀兄弟目录）
     res.writeHead(403);
     res.end("forbidden");
     return;
