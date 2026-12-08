@@ -145,7 +145,9 @@ int main(void)
     {
         sumpRunReq = 0;
         HAL_TIM_Base_Stop(&htim1);       		/* 先停表，防止拷贝途中被 DMA 覆盖 */
-	    start      = 0;
+        start = (uint16_t)(SAMPLE_LEN -
+                __HAL_DMA_GET_COUNTER(htim1.hdma[TIM_DMA_ID_UPDATE]));
+        if (start >= SAMPLE_LEN) { start = 0; }
 		for (i = 0; i < SAMPLE_LEN; i++)
         {
 			uint16_t k = start + i;
