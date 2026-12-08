@@ -195,6 +195,7 @@ let pending = null;      // "id" | "meta" | null
 let wantBytes = 0;       // >0 表示正在按字节数收采样数据（这不走 90ms 拆帧那套）
 let dataBuf = [];        // 采样数据累积缓冲
 let lastSampleRate = 0;   // 当前采样率（Hz），由 CMD_DIVIDER 换算后记录
+let lastFrame = null;     // 最近一帧采样数据，窗口缩放后用来重画
 let txCount = 0, rxCount = 0;
 
 /* ---------- 界面小工具 ---------- */
@@ -420,6 +421,7 @@ async function setRate(rate) {
          + " · " + depth + " 点窗口 = " + fmtTime(depth / curRate), "ok");
 
   /* 旧波形是上一档采样率采的，时间轴已不对应，清掉等下次采集 */
+  lastFrame = null;
   $("waveEmpty").style.display = "flex";
   window.dispatchEvent(new Event("resize"));
 }
@@ -450,7 +452,15 @@ function onDataBlock(buf) {
   }
   sysLog("CH0..CH7 高电平点数： " + ones.join(" / "));
 
+  /* 诊断：CH1（bit1）的上升沿落在第几号点 —— 触发对不对，看这一行 */
+  const edges = [];
+  for (let i = 1; i < buf.length; i++) {
+    if (!(buf[i - 1] & 2) && (buf[i] & 2)) edges.push(i);
+  }
+  sysLog("CH1 上升沿位置： " + (edges.length ? edges.join(" / ") : "没找到"));
+
   drawWave(buf);
+  lastFrame = buf;          /* 记住这一帧，窗口缩放后能重画 */
   setStatus("就绪（已采集 " + buf.length + " 点）", "ok");
 }
 
@@ -546,6 +556,7 @@ if (!("serial" in navigator)) {
     for (let y = 0; y < r.height; y += 40) {
       ctx.beginPath(); ctx.moveTo(0, y + .5); ctx.lineTo(r.width, y + .5); ctx.stroke();
     }
+    if (lastFrame) drawWave(lastFrame);   /* 窗口缩放后把最后一帧画回来，别只剩网格 */
   }
   window.addEventListener("resize", resize);
   resize();

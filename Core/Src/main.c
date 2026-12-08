@@ -143,11 +143,37 @@ int main(void)
     /* ---- 2. 上位机发了 0x01：停表 -> 快照 -> 续表 -> 分 16 包发出 ---- */
     if (sumpRunReq)
     {
+		uint16_t  trig   = 0;
+		uint8_t   found  = 0;
+		uint16_t  j;
         sumpRunReq = 0;
         HAL_TIM_Base_Stop(&htim1);       		/* 先停表，防止拷贝途中被 DMA 覆盖 */
+        /* ① 先记下写指针：万一找不到跳变，就用它当起点（等于第 3 步的行为） */
         start = (uint16_t)(SAMPLE_LEN -
                 __HAL_DMA_GET_COUNTER(htim1.hdma[TIM_DMA_ID_UPDATE]));
-        if (start >= SAMPLE_LEN) { start = 0; }
+
+        /* ② 在这 16384 个点里找 CH1 的上升沿：前一个点是低，后一个点是高 */
+        for (j = 1; j < SAMPLE_LEN; j++)
+        {
+            if ((((uint8_t)sampleBuf[j - 1]) & 0x02) == 0x00 &&
+                (((uint8_t)sampleBuf[j])     & 0x02) == 0x02)
+            {
+                trig  = j;                     /* 记下它在几号格子 */
+                found = 1;
+                break;                          /* 找到第一个就停，不用扫完 */
+            }
+        }
+
+        /* ③ 找到就把起点挪到"跳变往回数 8192 个" */
+        if (found)
+        {
+            uint16_t pre = SAMPLE_LEN / 2;      /* 一半 = 8192 */
+            if (trig >= pre) { start = trig - pre; }
+            else             { start = (uint16_t)(SAMPLE_LEN + trig - pre); }
+        }
+		
+		
+		
 		for (i = 0; i < SAMPLE_LEN; i++)
         {
 			uint16_t k = start + i;
