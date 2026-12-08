@@ -122,7 +122,9 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    uint16_t i;
+      uint16_t i;
+	  uint16_t start;
+	  
     /* 心跳灯：主循环还活着 */
     HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13);
     HAL_Delay(100);
@@ -142,10 +144,11 @@ int main(void)
     if (sumpRunReq)
     {
         sumpRunReq = 0;
+		start      = 0;
         HAL_TIM_Base_Stop(&htim1);              /* 先停表，防止拷贝途中被 DMA 覆盖 */
         for (i = 0; i < SAMPLE_LEN; i++)
         {
-            txBuf[i] = (uint8_t)sampleBuf[i];   /* 只取低 8 位 = 8 个通道 */
+            txBuf[i] = (uint8_t)sampleBuf[start + i];   /* 只取低 8 位 = 8 个通道 */
         }
         HAL_TIM_Base_Start(&htim1);
         for (i = 0; i < SAMPLE_LEN; i += 64)
