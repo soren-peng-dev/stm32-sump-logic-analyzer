@@ -1,5 +1,5 @@
 # ---- Keil 编译输出（2.1M，每次编译都变，进仓库会污染历史）----
-MDK-ARM/N14_USB/
+MDK-ARM/LogicAnalyzer/
 
 # ---- Keil 窗口布局（记录本机屏幕位置，换机器就变）----
 *.uvguix.*
@@ -30,3 +30,6 @@ MDK-ARM/DebugConfig/
 *.lnp
 *.sct
 *.htm
+
+# ---- 编译日志（每次编译都变）----
+*.log

@@ -164,7 +164,7 @@ DMA 工作在 Circular 模式，一边采一边覆盖最老的数据。如果主
 │   ├─ index.html     Web Serial + SUMP 状态机 + Canvas 波形
 │   ├─ server.js      本地静态服务，127.0.0.1:8765
 │   └─ start-host.bat 一键启动
-├─ N14_USB.ioc        STM32CubeMX 工程文件
+├─ LogicAnalyzer.ioc   STM32CubeMX 工程文件
 └─ .gitignore
 ```
 
@@ -179,12 +179,12 @@ DMA 工作在 Circular 模式，一边采一边覆盖最老的数据。如果主
 需要 **Keil MDK-ARM 5** + **Keil.STM32F4xx_DFP** 器件包。
 
 ```
-打开 MDK-ARM/N14_USB.uvprojx → F7 编译 → F8 下载
+打开 MDK-ARM/LogicAnalyzer.uvprojx → F7 编译 → F8 下载
 ```
 
 > **clone 后第一次打开必做**：本仓库未提交 `.uvoptx`（它记录的是本机调试器序列号、断点位置，换台机器就没意义），Keil 会重新生成一份默认配置。请在 `Options for Target → Debug` 里重新选 **ST-Link Debugger**，否则下载会失败。
 
-想改外设配置的话，用 STM32CubeMX 打开 `N14_USB.ioc` 重新生成——手写代码在 `USER CODE` 区，不受影响。
+想改外设配置的话，用 STM32CubeMX 打开 `LogicAnalyzer.ioc` 重新生成——手写代码在 `USER CODE` 区，不受影响。
 
 ### 2. 启动上位机
 

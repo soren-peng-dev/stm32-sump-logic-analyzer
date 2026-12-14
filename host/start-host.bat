@@ -1,9 +1,9 @@
 @echo off
-title N14 Logic Analyzer - Host Server
+title Logic Analyzer - Host Server
 cd /d "%~dp0"
 echo.
 echo  ============================================
-echo    N14 Logic Analyzer - Host Server
+echo    Logic Analyzer - Host Server
 echo  ============================================
 echo.
 echo  Starting server ... browser will open in 2 seconds.
